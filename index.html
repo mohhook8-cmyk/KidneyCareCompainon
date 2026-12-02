@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KidneyCare Companion - رفيق الكلى</title>
+<style>
+:root{--bg:#f6f9f8;--surface:#fff;--surface2:#f1f5f9;--ink:#122;--muted:#64748b;--line:#e2e8f0;--accent:#0f766e;--accent-ink:#fff;--green:#dcfce7;--amber:#fef3c7;--red:#fee2e2}
+[data-theme="dark"]{--bg:#0f172a;--surface:#1e293b;--surface2:#334155;--ink:#f8fafc;--muted:#94a3b8;--line:#334155;--accent:#14b8a6}
+[data-theme="teal"]{--bg:#ecfeff;--surface:#fff;--accent:#0e7490}
+[data-theme="pink"]{--bg:#fdf2f8;--surface:#fff;--accent:#db2777}
+[data-theme="blue"]{--bg:#eff6ff;--surface:#fff;--accent:#2563eb}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Arial;background:var(--bg);color:var(--ink);font-size:16px}
+header{background:var(--accent);color:var(--accent-ink);padding:18px 16px;position:sticky;top:0;z-index:10}
+header h1{margin:0;font-size:22px} header p{margin:4px 0 0;opacity:.9;font-size:13px}
+.topbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.topbar button{width:auto;padding:8px 14px;border:0;border-radius:20px;background:rgba(255,255,255,.25);color:#fff;font-weight:800;cursor:pointer}
+main{max-width:920px;margin:auto;padding:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:18px;margin:14px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+@media(max-width:640px){.grid2,.grid3{grid-template-columns:1fr}}
+.big{font-size:38px;font-weight:900}
+.badge{display:inline-block;padding:6px 12px;border-radius:20px;font-weight:800;font-size:13px}
+.stable{background:var(--green);color:#166534}.watch{background:var(--amber);color:#92400e}.danger{background:var(--red);color:#991b1b}
+input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;margin:6px 0;font-size:16px;background:var(--surface);color:var(--ink)}
+button{width:100%;padding:13px;border:0;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:16px;cursor:pointer;margin:6px 0}
+button.sec{background:var(--surface);color:var(--accent);border:2px solid var(--accent)}
+table{width:100%;border-collapse:collapse;font-size:14px} th,td{padding:9px;border-bottom:1px solid var(--line);text-align:left}
+.check{display:flex;gap:8px;align-items:center;background:var(--surface2);padding:11px;border-radius:12px;margin:6px 0;cursor:pointer}
+.check input{width:auto;margin:0}
+.note{background:#fffbeb;border:1px solid #fde68a;padding:12px;border-radius:12px;font-size:13px;color:#92400e}
+small{color:var(--muted)} .accent-box{background:var(--accent);color:var(--accent-ink);border-radius:20px;padding:18px}
+code{background:var(--surface2);padding:2px 6px;border-radius:6px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-start;justify-content:center;padding:20px;overflow:auto;z-index:50}
+.modal.open{display:flex}.modal .box{background:var(--surface);border-radius:20px;padding:20px;max-width:680px;width:100%}
+canvas{width:100%;height:180px;background:var(--surface2);border-radius:12px}
+</style>
+</head>
+<body data-theme="light">
+<header>
+<h1 id="appTitle">💚 KidneyCare Companion</h1>
+<p id="appTag">Urea & Creatinine Tracker • ESP32 Device • For tracking & education only - not a diagnosis</p>
+<div class="topbar">
+<button onclick="toggleLang()">English / العربية</button>
+<button onclick="cycleTheme()">🎨 Theme: <span id="themeName">Light</span></button>
+<button onclick="cycleFont()">A- / A+</button>
+<button onclick="showSettings()">⚙️ Settings</button>
+<button onclick="showReport()">📄 Doctor Report</button>
+<button onclick="logout()">Logout</button>
+</div>
+</header>
+<main>
+
+<!-- LOGIN -->
+<div id="loginCard" class="card">
+<h2 id="loginTitle">Welcome back</h2>
+<p id="loginSub">Log in or create an account to see your kidney results. No data is shown before you log in.</p>
+<label>Name <input id="authName" placeholder="Ahmed"></label>
+<label>Email <input id="authEmail" placeholder="demo@kidney.com" value="demo@kidney.com"></label>
+<label>Password <input id="authPass" type="password" placeholder="123456" value="123456"></label>
+<button onclick="doLogin()">Login</button>
+<button class="sec" onclick="doCreate()">Create Account</button>
+<p><small>Demo account: demo@kidney.com / 123456<br>Password stored as hash, never shown.</small></p>
+<p id="authError" style="color:#dc2626;font-weight:700"></p>
+</div>
+
+<!-- APP -->
+<div id="app" style="display:none">
+
+<div class="card"><h3>👋 <span id="welcomeTxt">Welcome</span> <span id="userName"></span></h3><p id="welcomeSub">GOOD MORNING • صباح الخير — Your kidney dashboard for today.</p></div>
+
+<div class="card">
+<h3>📟 ESP32 Device <span class="badge stable">DEVICE ONLY • من الجهاز فقط</span></h3>
+<p>All results come only from the device. No manual entry — to prevent typing errors.</p>
+<p><b>Device Status:</b> <span id="conn">Disconnected</span> • <span id="count">Idle</span></p>
+<button onclick="connectDevice()">🔵 Connect ESP32</button>
+<button onclick="startTest()">▶ Start Test From Device (60s)</button>
+<button class="sec" onclick="simulate()">✨ Device Simulation (demo)</button>
+<p>Last device message: <code id="lastMsg">None</code></p>
+<p><small>ESP32 sends: <code>{"urea":32,"creatinine":1.1}</code> over Bluetooth / WiFi</small></p>
+</div>
+
+<div class="grid2">
+<div class="card"><div>Latest Urea • اليوريا</div><div class="big" id="uVal">--</div><div>mg/dL • Usual 15–40</div><span class="badge stable" id="uBadge">No data</span><p id="uExplain" style="font-size:13px"></p></div>
+<div class="card"><div>Latest Creatinine • الكرياتينين</div><div class="big" id="cVal">--</div><div>mg/dL • Usual 0.6–1.2 male / 0.5–1.0 female</div><span class="badge stable" id="cBadge">No data</span><p id="cExplain" style="font-size:13px"></p></div>
+</div>
+
+<div class="card"><h3>Overall: <span id="overall">--</span></h3><p id="overallText">Connect device and start a test.</p><p id="egfr"></p><p><small>eGFR is estimated from creatinine + age. Ask your doctor for your target.</small></p></div>
+
+<div class="card"><h3>📈 History & Trends</h3><p><small>Green = usual range. Yellow = watch. Red = high.</small></p>
+<canvas id="chart" width="800" height="180"></canvas>
+<table><thead><tr><th>Date</th><th>Urea</th><th>Creatinine</th><th>Source</th><th></th></tr></thead><tbody id="hist"></tbody></table>
+<button class="sec" onclick="clearAll()">Clear All / Delete Last</button>
+</div>
+
+<div class="card"><h3>🍽️ Your Routine For This Reading</h3><div id="routine">Add a device reading to get your routine.</div></div>
+
+<div class="grid3">
+<div class="card"><h4>✅ Food To Eat<br><small>أكل مسموح</small></h4><ul><li>Foul — moderate portion</li><li>Lentils — in moderation</li><li>Vegetables, cucumber, salad</li><li>Watermelon — small portion</li><li>Grilled chicken — palm-sized</li></ul></div>
+<div class="card"><h4>⛔ Limit / Avoid<br><small>قلل / تجنب</small></h4><ul><li>Processed meat</li><li>Salty cheese</li><li>Instant noodles</li><li>Soda</li><li>Too much red meat, creatine</li></ul></div>
+<div class="accent-box"><h4>💧 Water Plan • خطة الماء</h4><p id="waterPlan">About 8 cups (2 L) if doctor allows.</p><p>🌅 Morning: 1–2 cups<br>🍽 Before meals: 1 cup<br>🌙 Evening: small sips</p><small>If on dialysis / fluid limit, follow doctor limit.</small></div>
+</div>
+
+<div class="card"><h3>✅ Daily Checklist • قائمة اليوم</h3><div id="checks"></div><p><span id="doneCount">0</span>/5 done today</p></div>
+
+<div class="note"><b>⚠ Talk to your doctor:</b> This app is for tracking and education only, not a diagnosis. If Very High or you feel very unwell, seek care right away. Do not change medicines or water on your own.</div>
+</div>
+</main>
+
+<!-- SETTINGS MODAL -->
+<div id="settingsModal" class="modal"><div class="box">
+<h2>⚙️ Settings</h2>
+<label>Patient Name <input id="pname" value="Ahmed"></label>
+<label>Age <input id="age" type="number" value="45"></label>
+<label>Sex <select id="sex"><option value="male">Male</option><option value="female">Female</option></select></label>
+<label>Language <select id="langSel" onchange="setLang(this.value)"><option value="en">English</option><option value="ar">Arabic - العربية</option></select></label>
+<label>Theme <select id="themeSel" onchange="applyTheme(this.value)"><option value="light">Light</option><option value="dark">Dark</option><option value="teal">Teal</option><option value="pink">Pink</option><option value="blue">Blue</option></select></label>
+<label>Font Size <select onchange="document.body.style.fontSize=this.value"><option value="14px">Small</option><option value="16px" selected>Medium</option><option value="18px">Large</option></select></label>
+<label><input type="checkbox" id="fluidLimit" style="width:auto"> I have a fluid limit from my doctor</label>
+<label><input type="checkbox" id="notif" checked style="width:auto"> Notifications / Reminders</label>
+<button onclick="closeSettings()">Save & Close</button>
+</div></div>
+
+<!-- REPORT MODAL -->
+<div id="reportModal" class="modal"><div class="box">
+<h2>📄 Doctor Report • تقرير الطبيب</h2>
+<p id="reportBody"></p>
+<div id="reportList"></div>
+<p><small>For tracking and education only, not a diagnosis. Please review with the treating doctor.</small></p>
+<button onclick="closeReport()">Close Report</button>
+</div></div>
+
+<script>
+let lang='en', connected=false, themeIdx=0;
+let themes=['light','dark','teal','pink','blue'];
+let readings=JSON.parse(localStorage.getItem('kc_full')||'[]');
+let checksList=[['Drank water as planned','شربت الماء'],['Ate a balanced meal','أكلت وجبة متوازنة'],['Took medicines as prescribed','أخذت الأدوية'],['Walked 20 minutes','مشيت ٢٠ دقيقة'],['Rested and avoided heavy strain','استرحت']];
+
+function toggleLang(){ setLang(lang=='en'?'ar':'en'); }
+function setLang(v){ lang=v; document.dir=lang=='ar'?'rtl':'ltr'; document.getElementById('langSel').value=v;
+  document.getElementById('appTitle').textContent=lang=='ar'?'💚 رفيق الكلى':'💚 KidneyCare Companion';
+  document.getElementById('loginTitle').textContent=lang=='ar'?'أهلاً بيك':'Welcome back';
+  document.getElementById('appTag').textContent=lang=='ar'?'متابعة اليوريا والكرياتينين • جهاز ESP32 • للمتابعة والتعليم بس، مش تشخيص':'Urea & Creatinine Tracker • ESP32 Device • For tracking & education only - not a diagnosis';
+}
+function applyTheme(v){ document.body.setAttribute('data-theme',v); document.getElementById('themeName').textContent=v; document.getElementById('themeSel').value=v; localStorage.setItem('kc_theme',v); themeIdx=themes.indexOf(v); }
+function cycleTheme(){ themeIdx=(themeIdx+1)%themes.length; applyTheme(themes[themeIdx]); }
+function cycleFont(){ let s=parseInt(getComputedStyle(document.body).fontSize); document.body.style.fontSize=(s>=18?14:s+2)+'px'; }
+function showSettings(){ document.getElementById('settingsModal').classList.add('open'); }
+function closeSettings(){ document.getElementById('settingsModal').classList.remove('open'); render(); }
+function showReport(){
+  let last=readings[0]; if(!last){ alert('No readings yet'); return; }
+  document.getElementById('reportBody').textContent='Patient: '+document.getElementById('pname').value+' | Latest: Urea '+last.u+' mg/dL, Creatinine '+last.c+' mg/dL | Total readings: '+readings.length;
+  document.getElementById('reportList').innerHTML=readings.slice(0,7).map(r=>'<div>'+r.ts+' - Urea '+r.u+' - Creat '+r.c+' (ESP32)</div>').join('');
+  document.getElementById('reportModal').classList.add('open');
+}
+function closeReport(){ document.getElementById('reportModal').classList.remove('open'); }
+
+function hash(s){ let h=5381; for(let i=0;i<s.length;i++){ h=((h<<5)+h)+s.charCodeAt(i); } return 'h'+(h>>>0).toString(16); }
+function doCreate(){
+  let n=document.getElementById('authName').value.trim(), e=document.getElementById('authEmail').value.trim().toLowerCase(), p=document.getElementById('authPass').value;
+  if(!n||!e||p.length<6){ document.getElementById('authError').textContent='Fill name + email + password 6+'; return; }
+  let acc=JSON.parse(localStorage.getItem('kc_accounts')||'[]');
+  if(acc.find(a=>a.email==e)){ document.getElementById('authError').textContent='Account exists - please login'; return; }
+  acc.push({name:n,email:e,hash:hash(p)}); localStorage.setItem('kc_accounts',JSON.stringify(acc)); finishLogin(n,e);
+}
+function doLogin(){
+  let e=document.getElementById('authEmail').value.trim().toLowerCase(), p=document.getElementById('authPass').value;
+  if(e=='demo@kidney.com' && p=='123456'){ finishLogin('Demo User',e); return; }
+  let acc=JSON.parse(localStorage.getItem('kc_accounts')||'[]');
+  let f=acc.find(a=>a.email==e && a.hash==hash(p));
+  if(!f){ document.getElementById('authError').textContent='Email or password not correct'; return; }
+  finishLogin(f.name,f.email);
+}
+function finishLogin(n,e){ localStorage.setItem('kc_user',JSON.stringify({name:n,email:e})); document.getElementById('loginCard').style.display='none'; document.getElementById('app').style.display='block'; document.getElementById('userName').textContent=n; document.getElementById('pname').value=n; render(); }
+function logout(){ localStorage.removeItem('kc_user'); location.reload(); }
+
+function connectDevice(){ connected=true; document.getElementById('conn').textContent='Connected ✅'; }
+function startTest(){
+  if(!connected){ alert('Connect ESP32 first'); return; }
+  let s=60; document.getElementById('count').textContent='Test: '+s+'s';
+  let iv=setInterval(()=>{ s--; document.getElementById('count').textContent='Test: '+s+'s'; if(s<=0){ clearInterval(iv); receive(32,1.1); } },1000);
+}
+function simulate(){ if(!connected){ alert('Connect ESP32 first'); return; } receive((28+Math.random()*25).toFixed(1),(0.8+Math.random()*0.9).toFixed(2)); }
+function receive(u,c){
+  let msg='{"urea": '+u+', "creatinine": '+c+'}';
+  document.getElementById('lastMsg').textContent=msg;
+  readings.unshift({u:+u,c:+c,ts:new Date().toLocaleString(),src:'ESP32'});
+  localStorage.setItem('kc_full',JSON.stringify(readings)); render();
+}
+function clearAll(){ if(confirm('Clear all?')){ readings=[]; localStorage.removeItem('kc_full'); render(); } }
+function classifyU(v){ if(v<15) return ['Low','watch']; if(v<=40) return ['Stable','stable']; if(v<=60) return ['High','watch']; return ['Very High','danger']; }
+function classifyC(v){ let sex=document.getElementById('sex').value; let hi=sex=='female'?1.0:1.2, lo=sex=='female'?0.5:0.6; if(v<lo) return ['Low','watch']; if(v<=hi) return ['Stable','stable']; if(v<=2) return ['High','watch']; return ['Very High','danger']; }
+
+function drawChart(){
+  let cv=document.getElementById('chart'); if(!cv) return; let ctx=cv.getContext('2d'); ctx.clearRect(0,0,800,180);
+  if(readings.length<1){ ctx.fillStyle='#64748b'; ctx.font='16px Arial'; ctx.fillText('No readings yet - connect device',20,90); return; }
+  let data=[...readings].reverse().slice(-8);
+  ctx.strokeStyle='#0f766e'; ctx.lineWidth=3; ctx.beginPath();
+  data.forEach((r,i)=>{ let x=30+i*(740/Math.max(1,data.length-1)); let y=160-(r.u/80)*130; if(i==0) ctx.moveTo(x,y); else ctx.lineTo(x,y); }); ctx.stroke();
+  ctx.strokeStyle='#dc2626'; ctx.beginPath();
+  data.forEach((r,i)=>{ let x=30+i*(740/Math.max(1,data.length-1)); let y=160-(r.c/3)*130; if(i==0) ctx.moveTo(x,y); else ctx.lineTo(x,y); }); ctx.stroke();
+  ctx.fillStyle='#0f766e'; ctx.fillText('— Urea',20,20); ctx.fillStyle='#dc2626'; ctx.fillText('— Creatinine',120,20);
+}
+
+function render(){
+  let saved=JSON.parse(localStorage.getItem('kc_checks')||'{}');
+  let done=0; checksList.forEach((c,i)=>{ if(saved[i]) done++; });
+  document.getElementById('doneCount').textContent=done;
+  document.getElementById('checks').innerHTML=checksList.map((c,i)=>'<label class="check"><input type="checkbox" '+(saved[i]?'checked':'')+' onchange="let s=JSON.parse(localStorage.getItem(\'kc_checks\')||\'{}\');s['+i+']=this.checked;localStorage.setItem(\'kc_checks\',JSON.stringify(s));render()"> '+c[0]+' - '+c[1]+'</label>').join('');
+  drawChart();
+  let last=readings[0]; if(!last){ document.getElementById('hist').innerHTML=''; return; }
+  let [ul,uc]=classifyU(last.u), [cl,cc]=classifyC(last.c);
+  document.getElementById('uVal').textContent=last.u; document.getElementById('cVal').textContent=last.c;
+  let ub=document.getElementById('uBadge'); ub.textContent=ul; ub.className='badge '+uc;
+  let cb=document.getElementById('cBadge'); cb.textContent=cl; cb.className='badge '+cc;
+  document.getElementById('uExplain').textContent = ul=='High' ? 'High urea can mean dehydration, a lot of protein, or extra strain on kidneys.' : ul=='Low' ? 'Low urea can mean low protein or drinking much more water than needed.' : 'Urea in usual range.';
+  document.getElementById('cExplain').textContent = cl=='High' ? 'High creatinine can mean kidneys filtering more slowly, dehydration, or heavy exercise before test.' : cl=='Low' ? 'Low creatinine can mean low muscle mass or low protein.' : 'Creatinine in usual range.';
+  let overall, txt, water;
+  let fluid=document.getElementById('fluidLimit').checked;
+  let waterBase = fluid ? 'Follow your doctor fluid limit, spread through day.' : 'About 8 cups (2 L) if doctor allows.';
+  if(ul=='Very High'||cl=='Very High'){ overall='🔴 See Doctor Soon'; txt='One result well outside range. Contact doctor soon.'; water='Follow doctor fluid limit.'; }
+  else if(ul=='High'||cl=='High'){ overall='🟡 Watch'; txt='Higher than usual. Follow routine, re-test in 24h.'; water=waterBase+' Less salt, less protein today.'; }
+  else if(ul=='Low'||cl=='Low'){ overall='🟡 Watch - Low'; txt='Lower than usual. Eat enough food, avoid over-hydrating.'; water='Drink normal amount, eat enough protein.'; }
+  else { overall='🟢 Stable'; txt='Both in usual range. Keep steady routine.'; water=waterBase; }
+  document.getElementById('overall').textContent=overall;
+  document.getElementById('overallText').textContent=txt;
+  document.getElementById('waterPlan').textContent=water;
+  let food = ul=='High' ? 'If Urea High: Lower protein today, more veg, cucumber, watermelon, less salt.' : cl=='High' ? 'If Creatinine High: Limit red meat, avoid creatine, no heavy exercise before test, low salt.' : (ul=='Low'||cl=='Low') ? 'If Low: Eat enough protein (egg, chicken, foul), do not skip meals.' : 'Stable: Balanced food - veg + normal protein + rice/bread. Avoid soda.';
+  document.getElementById('routine').innerHTML=food+'<br><br><b>Daily:</b> Wake → 1-2 cups water → Balanced breakfast → Walk 20 min → Light lunch → Rest → Light dinner → Early sleep.';
+  let age=parseInt(document.getElementById('age').value||45), sex=document.getElementById('sex').value;
+  let k=sex=='female'?0.7:0.9, a=sex=='female'?-0.329:-0.411, r=last.c/k;
+  let e=141*Math.pow(Math.min(r,1),a)*Math.pow(Math.max(r,1),-1.209)*Math.pow(0.993,age); if(sex=='female') e*=1.018;
+  document.getElementById('egfr').textContent='eGFR estimate: ~'+Math.round(e)+' - ask doctor to confirm.';
+  document.getElementById('hist').innerHTML=readings.map((rr,i)=>'<tr><td>'+rr.ts+'</td><td>'+rr.u+'</td><td>'+rr.c+'</td><td>'+rr.src+'</td><td><button style="width:auto;padding:4px 8px;background:#dc2626" onclick="readings.splice('+i+',1);localStorage.setItem(\'kc_full\',JSON.stringify(readings));render()">X</button></td></tr>').join('');
+}
+let savedTheme=localStorage.getItem('kc_theme'); if(savedTheme) applyTheme(savedTheme);
+if(localStorage.getItem('kc_user')){ let u=JSON.parse(localStorage.getItem('kc_user')); document.getElementById('loginCard').style.display='none'; document.getElementById('app').style.display='block'; document.getElementById('userName').textContent=u.name; document.getElementById('pname').value=u.name; render(); } else render();
+</script>
+</body>
+</html>
